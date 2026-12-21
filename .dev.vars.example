@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local development (gitignored). Do not commit real secrets.
+GITHUB_CLIENT_ID=github_client_id
+GITHUB_CLIENT_SECRET=github_client_secret
+SESSION_SECRET=generate_a_long_random_string_at_least_32_chars (openssl rand -hex 32)
+# Optional comma-separated GitHub logins allowed to access the vault
+ALLOWED_GITHUB_USERS=
+# Optional public base URL used to build the OAuth callback (defaults to the request origin)
+APP_URL=http://localhost:8787

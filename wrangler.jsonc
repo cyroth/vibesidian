@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vibesidian",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2025-03-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/auth/*"
+    ]
+  },
+  "vars": {
+    // Optional: restrict login to comma-separated GitHub logins, e.g. "alice,bob".
+    "ALLOWED_GITHUB_USERS": ""
+  },
+  "observability": {
+    "enabled": true
+  }
+}
