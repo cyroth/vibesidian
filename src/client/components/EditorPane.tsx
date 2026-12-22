@@ -16,9 +16,6 @@ interface EditorPaneProps {
   onSave: () => void;
   onCancel: () => void;
   onWikilinkClick: (target: string, anchor?: string) => void;
-  onRename: (newPath: string) => void;
-  onMove: (destinationPath: string) => void;
-  onDelete: () => void;
 }
 
 export function saveLabel(state: SaveState, dirty: boolean): string {
@@ -35,27 +32,8 @@ export function EditorPane(props: EditorPaneProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const html = useMemo(() => renderPreviewHtml(draft), [draft]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const [copiedBlock, setCopiedBlock] = useState<Element | null>(null);
   const copiedTimer = useRef<number | null>(null);
-
-  // Close the file menu on outside click or Escape.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
 
   useEffect(() => {
     return () => {
@@ -227,7 +205,7 @@ export function EditorPane(props: EditorPaneProps) {
         </div>
         <div class="editor-toolbar">
           <div class="segmented" role="group" aria-label="Editor view mode">
-            {(['edit', 'preview', 'split'] as const).map((m) => (
+            {(['preview', 'edit', 'split'] as const).map((m) => (
               <button
                 key={m}
                 class={`seg-btn ${mode === m ? 'active' : ''}`}
@@ -237,54 +215,6 @@ export function EditorPane(props: EditorPaneProps) {
                 {m === 'edit' ? 'Edit' : m === 'split' ? 'Split' : 'Preview'}
               </button>
             ))}
-          </div>
-          <div class="file-menu" ref={menuRef}>
-            <button
-              class={`btn small quiet file-menu-trigger ${menuOpen ? 'open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title="File actions"
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              ⋯ File
-            </button>
-            {menuOpen && (
-              <div class="menu-pop" role="menu">
-                <button
-                  class="menu-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    const input = prompt('Rename note (without .md extension):', note.path.replace(/\.md$/i, ''));
-                    if (input && input.trim()) props.onRename(input.trim());
-                  }}
-                >
-                  ✎ Rename…
-                </button>
-                <button
-                  class="menu-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    const current = note.is_folder ? note.path : note.path.replace(/\.md$/i, '');
-                    const input = prompt('Move to folder (e.g. Notes/Projects). Leave empty for the vault root:', current.includes('/') ? current.slice(0, current.lastIndexOf('/')) : '');
-                    if (input !== null) props.onMove(input.trim());
-                  }}
-                >
-                  ↪ Move…
-                </button>
-                <button
-                  class="menu-item danger"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    props.onDelete();
-                  }}
-                >
-                  🗑 Delete…
-                </button>
-              </div>
-            )}
           </div>
           <button
             class="btn small"

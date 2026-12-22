@@ -28,11 +28,11 @@ an outline, search, and GitHub-flavoured Markdown preview.
 
 - Cloudflare Workers + Wrangler, [Hono](https://hono.dev) for `/auth/*` and `/api/*` and for serving the SPA assets
 - GitHub OAuth 2.0 Authorization Code flow (`read:user repo` scope) and the GitHub Git Data API
-- Preact + Vite SPA, split/toggleable Markdown editor (`Edit`, `Preview`, `Split` views, default `Edit` with the two panes scroll-synced in `Split`), `marked` + DOMPurify preview, strict TypeScript
+- Preact + Vite SPA, split/toggleable Markdown editor (`Preview`, `Edit`, `Split` views, default `Edit` with the two panes scroll-synced in `Split`), `marked` + DOMPurify preview, strict TypeScript
 - Edits stay local until you press **Save** (or Ctrl/Cmd+S) — only then is a commit created. **Cancel** discards unsaved changes, and leaving a dirty note asks for confirmation.
-- The toolbar ends with **Cancel**, **Save**, and a quiet **⋯ File** menu holding **Rename…**, **Move…** and **Delete…**, so the destructive actions are not one stray click away. Files in the sidebar no longer show a hover delete button; Delete lives only in this menu.
+- The toolbar ends with **Cancel** then **Save** — destructive operations are not in the toolbar. **Rename…**, **Move…** and **Delete…** live in a right-click context menu on sidebar notes and folders; right-clicking a folder also offers **New note here**. A **📅** button in the sidebar creates today's daily note at `Daily notes/yyyy-mm-dd.md` (or opens it if it already exists). Files in the sidebar no longer show a hover delete button.
 - Code blocks in the preview have a **Copy** button that copies the block's raw text to the clipboard.
-- **Delete** does not erase history: the note is renamed to `<name>.md.trash` in the same commit (e.g. `Notes/Ideas.md` → `Notes/Ideas.md.trash`). Trash files are hidden from the note tree, search, and backlink index, but remain in git forever. Deleting a name again creates `<name>.2.md.trash`, and creating or renaming a note to a `*.trash` / `*.md.trash` name is rejected. Deleting an empty folder removes it as before.
+- **Delete** (right-click → *Move to trash…*) does not erase history: the note is renamed to `<name>.md.trash` in the same commit (e.g. `Notes/Ideas.md` → `Notes/Ideas.md.trash`). Trash files are hidden from the note tree, search, and backlink index, but remain in git. Deleting a name again creates `<name>.2.md.trash`, and creating or renaming a note to a `*.trash` / `*.md.trash` name is rejected. Deleting an empty folder removes it as before.
 
 ## File layout
 
