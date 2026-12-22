@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { NoteSummary } from '../api';
 
 interface SidebarProps {
@@ -7,6 +7,10 @@ interface SidebarProps {
   onOpen: (id: string) => void;
   onNewNote: (parentPath: string) => void;
   onNewFolder: (parentPath: string) => void;
+  onRename: (note: NoteSummary) => void;
+  onMove: (note: NoteSummary) => void;
+  onDelete: (note: NoteSummary) => void;
+  onNewDailyNote: () => void;
   onSearch: (query: string) => void;
   onReturn: () => void;
 }
@@ -59,6 +63,13 @@ function buildTree(notes: NoteSummary[]): TreeNode[] {
   return root.children;
 }
 
+interface ContextMenuState {
+  x: number;
+  y: number;
+  node: TreeNode;
+  isFolder: boolean;
+}
+
 function TreeItem(props: {
   node: TreeNode;
   depth: number;
@@ -66,6 +77,7 @@ function TreeItem(props: {
   collapsed: Set<string>;
   onToggle: (path: string) => void;
   onOpen: (id: string) => void;
+  onContextMenu: (e: MouseEvent, node: TreeNode) => void;
 }) {
   const { node, depth, activeId } = props;
   const isFolder = node.children.length > 0 || node.note?.is_folder;
@@ -76,6 +88,7 @@ function TreeItem(props: {
       <div
         class={`tree-row ${node.note?.id === activeId ? 'active' : ''}`}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
+        onContextMenu={(e) => props.onContextMenu(e, node)}
       >
         {isFolder ? (
           <button
@@ -118,6 +131,8 @@ function TreeItem(props: {
 export function Sidebar(props: SidebarProps) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const tree = useMemo(() => buildTree(props.notes), [props.notes]);
 
   const toggle = (path: string) => {
@@ -135,7 +150,62 @@ export function Sidebar(props: SidebarProps) {
     else props.onReturn();
   };
 
+  const openContextMenu = (e: MouseEvent, node: TreeNode) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isFolder = node.children.length > 0 || !!node.note?.is_folder;
+    // Keep the menu inside the viewport.
+    const menuWidth = 190;
+    const menuHeight = isFolder ? 130 : 140;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+    setMenu({ x: Math.max(4, x), y: Math.max(4, y), node, isFolder });
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    const onBlur = () => setMenu(null);
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [menu]);
+
+  // A stale menu must not survive a re-render with different notes (e.g. after the target was deleted).
+  useEffect(() => {
+    if (!menu) return;
+    const targetPath = menu.isFolder ? menu.node.path : menu.node.note?.path ?? menu.node.path;
+    if (!props.notes.some((n) => n.path === targetPath)) setMenu(null);
+  }, [props.notes, menu]);
+
   const noteCount = props.notes.filter((n) => !n.is_folder).length;
+
+  const runMenuAction = (action: () => void) => {
+    setMenu(null);
+    action();
+  };
+
+  const targetNote = menu
+    ? menu.node.note ?? {
+        id: menu.node.path,
+        path: menu.node.path,
+        title: menu.node.name,
+        is_folder: menu.isFolder,
+        tags: [],
+        created_at: 0,
+        updated_at: 0
+      }
+    : null;
 
   return (
     <aside class="sidebar left">
@@ -154,6 +224,9 @@ export function Sidebar(props: SidebarProps) {
       <div class="sidebar-actions">
         <button class="btn primary" onClick={() => props.onNewNote('')}>＋ New note</button>
         <button class="btn" onClick={() => props.onNewFolder('')} title="Create folder">📁</button>
+        <button class="btn icon-btn" onClick={() => props.onNewDailyNote()} title="New daily note (today, in Daily notes/)">
+          📅
+        </button>
       </div>
       <ul class="tree-list root">
         {props.notes.length === 0 ? (
@@ -168,10 +241,69 @@ export function Sidebar(props: SidebarProps) {
               collapsed={collapsed}
               onToggle={toggle}
               onOpen={props.onOpen}
+              onContextMenu={openContextMenu}
             />
           ))
         )}
       </ul>
+      {menu && targetNote && (
+        <div
+          ref={menuRef}
+          class="menu-pop context-menu"
+          role="menu"
+          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
+        >
+          {menu.isFolder ? (
+            <>
+              <button
+                class="menu-item"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onNewNote(menu.node.path))}
+              >
+                ＋ New note here
+              </button>
+              <button
+                class="menu-item"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onMove(targetNote))}
+              >
+                ↪ Move…
+              </button>
+              <button
+                class="menu-item danger"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onDelete(targetNote))}
+              >
+                🗑 Delete folder…
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                class="menu-item"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onRename(targetNote))}
+              >
+                ✎ Rename…
+              </button>
+              <button
+                class="menu-item"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onMove(targetNote))}
+              >
+                ↪ Move…
+              </button>
+              <button
+                class="menu-item danger"
+                role="menuitem"
+                onClick={() => runMenuAction(() => props.onDelete(targetNote))}
+              >
+                🗑 Move to trash…
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

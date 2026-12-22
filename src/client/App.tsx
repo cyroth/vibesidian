@@ -279,8 +279,8 @@ export function App() {
   );
 
   const deleteNote = useCallback(
-    async (id: string, label: string) => {
-      if (!confirm(`Move "${label}" to trash? It will be hidden from the vault as a ${'.md.trash'} file, but not removed from git.`)) return;
+    async (id: string, label: string, confirmFirst = false) => {
+      if (confirmFirst && !confirm(`Move "${label}" to trash? It will be hidden from the vault as a ${'.md.trash'} file, but not removed from git.`)) return;
       try {
         await api.deleteNote(id);
         if (activeIdRef.current === id) {
@@ -301,26 +301,32 @@ export function App() {
     [refreshList]
   );
 
-  const deleteActive = useCallback(() => {
-    if (active) void deleteNote(active.id, active.path);
-  }, [active, deleteNote]);
-
-  const renameActive = useCallback(
-    async (newPath: string) => {
-      if (!activeIdRef.current) return;
+  // Renames, moves and deletes can target any note or folder from the sidebar context menu, not
+  // just the open one. Edits to the active note are carried along; other notes are untouched.
+  const renameNote = useCallback(
+    async (target: NoteSummary, newPath?: string) => {
+      const input = newPath ?? prompt('Rename note (without .md extension):', target.path.replace(/\.md$/i, ''));
+      if (!input || !input.trim()) return;
+      const isActive = activeIdRef.current === target.id;
       try {
-        // Send the pending draft along with the rename so edits are not lost or committed separately.
-        const { note } = await api.updateNote(activeIdRef.current, { path: newPath, content: draftRef.current });
-        // Note ids are derived from the path, so the active reference must follow the rename.
-        activeIdRef.current = note.id;
-        setActive(note);
-        setDraftBoth(note.content);
-        setDirtyBoth(false);
-        setSaveState('saved');
+        const { note } = await api.updateNote(
+          target.id,
+          isActive ? { path: input.trim(), content: draftRef.current } : { path: input.trim() }
+        );
+        if (isActive) {
+          // Note ids are derived from the path, so the active reference must follow the rename.
+          activeIdRef.current = note.id;
+          setActive(note);
+          setDraftBoth(note.content);
+          setDirtyBoth(false);
+          setSaveState('saved');
+        }
         await refreshList();
-        const fresh = await api.getNote(note.id);
-        setBacklinks(fresh.backlinks);
-        setOutgoing(fresh.outgoing);
+        if (isActive) {
+          const fresh = await api.getNote(note.id);
+          setBacklinks(fresh.backlinks);
+          setOutgoing(fresh.outgoing);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) setUser(null);
         else setNotice(err instanceof Error ? err.message : 'Failed to rename note');
@@ -329,19 +335,33 @@ export function App() {
     [refreshList]
   );
 
-  const moveActive = useCallback(
-    async (destination: string) => {
-      if (!activeIdRef.current) return;
+  const moveNote = useCallback(
+    async (target: NoteSummary, destination?: string) => {
+      let dest = destination;
+      if (dest === undefined) {
+        const current = target.is_folder ? target.path : target.path.replace(/\.md$/i, '');
+        const input = prompt(
+          'Move to folder (e.g. Notes/Projects). Leave empty for the vault root:',
+          current.includes('/') ? current.slice(0, current.lastIndexOf('/')) : ''
+        );
+        if (input === null) return;
+        dest = input.trim();
+      }
+      const isActive = activeIdRef.current === target.id;
       try {
         // Moving keeps the current draft untouched: it is a path change only, no content commit.
-        const { note } = await api.moveNote(activeIdRef.current, { destination });
-        // Note ids derive from the path, so the active reference must follow the move.
-        activeIdRef.current = note.id;
-        setActive(note);
+        const { note } = await api.moveNote(target.id, { destination: dest });
+        if (isActive) {
+          // Note ids derive from the path, so the active reference must follow the move.
+          activeIdRef.current = note.id;
+          setActive(note);
+        }
         await refreshList();
-        const fresh = await api.getNote(note.id);
-        setBacklinks(fresh.backlinks);
-        setOutgoing(fresh.outgoing);
+        if (isActive) {
+          const fresh = await api.getNote(note.id);
+          setBacklinks(fresh.backlinks);
+          setOutgoing(fresh.outgoing);
+        }
         setNotice(`Moved to "${note.path}"`);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) setUser(null);
@@ -350,6 +370,29 @@ export function App() {
     },
     [refreshList]
   );
+
+  const createTodayNote = useCallback(() => {
+    const now = new Date();
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const path = `Daily notes/${iso}.md`;
+    (async () => {
+      try {
+        if (!discardIfDirty()) return;
+        const list = await refreshList();
+        const existing = list.find((n) => n.path === path);
+        if (existing) {
+          await openNote(existing.id);
+          return;
+        }
+        await api.createNote(`Daily notes/${iso}`, `# ${iso}\n\n`);
+        await refreshList();
+        await openNote(path);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) setUser(null);
+        else setNotice(err instanceof Error ? err.message : 'Failed to create daily note');
+      }
+    })();
+  }, [discardIfDirty, openNote, refreshList]);
 
   const handleDraftChange = useCallback((value: string) => {
     setDraftBoth(value);
@@ -494,8 +537,9 @@ export function App() {
               '- Type `[[Another note]]` in any note to link to it. Clicking a link that points to a missing note creates it.',
               '- Open a note to see its **Backlinks**, **Tags**, and **Outline** on the right.',
               '- Nothing is committed while you type. Press **Save** (or **Ctrl/Cmd+S**) to commit your changes to GitHub, or **Cancel** to discard them.',
-              '- Use the **Edit / Preview / Split** switch above the editor; Split keeps the editor and preview scrolled together. Code blocks in the preview have a Copy button.',
-              '- **Delete** in the ⋯ File menu renames the note to a `.md.trash` file: it disappears from the vault but stays in git.',
+              '- Use the **Preview / Edit / Split** switch above the editor; Split keeps the editor and preview scrolled together. Code blocks in the preview have a Copy button.',
+              '- Right-click a note or folder in the sidebar to **rename**, **move**, or **delete** it. Deleting renames the note to a `.md.trash` file: it disappears from the vault but stays in git.',
+              '- Use the 📅 button in the sidebar to create today\'s **daily note** in the `Daily notes/` folder.',
               '',
               '## Example links',
               '',
@@ -635,6 +679,10 @@ export function App() {
           onOpen={(id) => void openNote(id)}
           onNewNote={(parent) => void createNewNote(parent)}
           onNewFolder={() => void createNewFolder()}
+          onRename={(note) => void renameNote(note)}
+          onMove={(note) => void moveNote(note)}
+          onDelete={(note) => void deleteNote(note.id, note.path)}
+          onNewDailyNote={() => createTodayNote()}
           onSearch={onSearchChange}
           onReturn={() => onSearchChange('')}
         />
@@ -685,9 +733,6 @@ export function App() {
               onSave={hardSave}
               onCancel={cancelEdits}
               onWikilinkClick={(target) => void resolveOrCreateNote(target)}
-              onRename={(p) => void renameActive(p)}
-              onMove={(dest) => void moveActive(dest)}
-              onDelete={deleteActive}
             />
           ) : (
             <div class="empty-state">

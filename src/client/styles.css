@@ -118,9 +118,13 @@ input {
   color: var(--text);
 }
 
-/* ---------- File menu (Rename / Delete) ---------- */
-.file-menu {
-  position: relative;
+/* ---------- Sidebar context menu (Rename / Move / Delete) ---------- */
+.context-menu {
+  position: fixed;
+  top: auto;
+  right: auto;
+  min-width: 184px;
+  z-index: 60;
 }
 
 .menu-pop {
