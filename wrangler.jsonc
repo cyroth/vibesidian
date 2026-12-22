@@ -21,5 +21,10 @@
   },
   "observability": {
     "enabled": true
+  },
+  "previews": {
+    "vars": {
+      "ALLOWED_GITHUB_USERS": ""
+    }
   }
 }
